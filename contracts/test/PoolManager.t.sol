@@ -14,7 +14,8 @@ import {
     PoolNotFound,
     ZeroAmount,
     ProtocolFeeTooHigh,
-    InvalidArrays
+    InvalidArrays,
+    DeltaOverrideExceeded
 } from "../src/interfaces/Errors.sol";
 import "../src/core/PoolManager.sol";
 import "../src/interfaces/IPoolManager.sol";
@@ -620,6 +621,113 @@ contract PoolManagerTest is Test {
         amounts[1] = 100_000;
         amounts[2] = 50_000;
         harness.doMint(poolKey, binIds, amounts, "");
+    }
+
+    // ═══════════════════ DELTA OVERRIDE LIMIT TEST ═══════════════════
+
+    function test_deltaOverride_exceedsLimit_reverts() public {
+        // Tier 3 hook address: last 14 bits encode tier=3, afterSwap=1, afterSwapReturnDelta=1
+        // Tier=3 (bits 13:12 = 11 → 0x3000) | afterSwap (bit 8 = 1 → 0x0100) | afterSwapReturnDelta (bit 0 = 1 → 0x0001)
+        address tier3HookAddr = address(uint160(0x3101));
+        Tier3HookMock mockImpl = new Tier3HookMock();
+        vm.etch(tier3HookAddr, address(mockImpl).code);
+        Tier3HookMock mock = Tier3HookMock(tier3HookAddr);
+
+        // Create pool with Tier 3 hook
+        PoolKey memory key = PoolKey({
+            tokenX: address(tokenA),
+            tokenY: address(tokenB),
+            binStep: BIN_STEP,
+            hook: tier3HookAddr
+        });
+        bytes32 pid = pm.initialize(key, ACTIVE_BIN, BASE_FEE);
+
+        // Add liquidity so swap can execute
+        uint24[] memory binIds = new uint24[](1);
+        uint256[] memory amounts = new uint256[](1);
+        binIds[0] = ACTIVE_BIN;
+        amounts[0] = 1_000_000;
+        harness.doMint(key, binIds, amounts, "");
+
+        // Set delta override to 20% of expected output (exceeds 10% limit)
+        mock.setDeltaOverride(int128(200_000));
+
+        vm.expectRevert(DeltaOverrideExceeded.selector);
+        harness.doSwap(key, true, 100, "");
+    }
+}
+
+// ═══════════════════ TIER 3 HOOK MOCK ═══════════════════
+
+contract Tier3HookMock is IHook {
+    int128 public deltaOverride;
+
+    function setDeltaOverride(int128 _delta) external {
+        deltaOverride = _delta;
+    }
+
+    function afterSwap(address, PoolKey calldata, bool, uint128, uint128, uint24)
+        external
+        view
+        returns (bytes4, int128)
+    {
+        return (IHook.afterSwap.selector, deltaOverride);
+    }
+
+    function beforeInitialize(address, PoolKey calldata, uint24) external pure returns (bytes4) {
+        return IHook.beforeInitialize.selector;
+    }
+
+    function afterInitialize(address, PoolKey calldata, uint24) external pure returns (bytes4) {
+        return IHook.afterInitialize.selector;
+    }
+
+    function beforeSwap(address, PoolKey calldata, bool, uint128, bytes calldata)
+        external
+        pure
+        returns (bytes4, bool, uint24)
+    {
+        return (IHook.beforeSwap.selector, true, 0);
+    }
+
+    function beforeMint(address, PoolKey calldata, uint24[] calldata, uint256[] calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4, bool)
+    {
+        return (IHook.beforeMint.selector, true);
+    }
+
+    function afterMint(address, PoolKey calldata, uint24[] calldata, uint256[] calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return IHook.afterMint.selector;
+    }
+
+    function beforeBurn(address, PoolKey calldata, uint24[] calldata, uint256[] calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4, bool)
+    {
+        return (IHook.beforeBurn.selector, true);
+    }
+
+    function afterBurn(address, PoolKey calldata, uint24[] calldata, uint256[] calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return IHook.afterBurn.selector;
+    }
+
+    function onBinCross(PoolKey calldata, uint24, uint24, bool) external pure returns (bytes4) {
+        return IHook.onBinCross.selector;
+    }
+
+    function getDynamicFee(PoolKey calldata, bool, uint128) external pure returns (uint24) {
+        return 0;
     }
 }
 

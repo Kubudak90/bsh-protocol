@@ -97,6 +97,7 @@ contract PoolManager is IPoolManager {
 
     uint8 constant MAX_HOOK_CALL_DEPTH = 1;
     uint24 constant MAX_PROTOCOL_FEE = 2500;
+    uint24 constant MAX_DELTA_RATIO_BPS = 1000; // 10% = 1000 basis points
 
     // ═══════════════════ EVENTS ═══════════════════
 
@@ -476,6 +477,16 @@ contract PoolManager is IPoolManager {
 
         if (deltaOverride != 0) {
             if (!HookFlags.hasAfterSwapReturnDelta(key.hook)) revert DeltaOverrideNotAllowed();
+
+            // Enforce |deltaOverride| <= amountOut * MAX_DELTA_RATIO (10%)
+            uint256 maxOverride = (uint256(amountOut) * MAX_DELTA_RATIO_BPS) / 10_000;
+            uint256 overrideAbs = deltaOverride >= 0
+                ? uint256(uint128(deltaOverride))
+                : uint256(uint128(-deltaOverride));
+            if (overrideAbs > maxOverride) {
+                revert DeltaOverrideExceeded();
+            }
+
             if (swapForY) {
                 FlashAccounting.updateDelta(key.tokenY, int256(deltaOverride));
                 deltaY += deltaOverride;
