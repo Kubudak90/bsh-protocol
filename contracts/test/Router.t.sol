@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
+import {Expired} from "../src/interfaces/Errors.sol";
 import "../src/core/PoolManager.sol";
 import "../src/periphery/Router.sol";
 import "../src/periphery/Quoter.sol";
@@ -240,7 +241,7 @@ contract RouterTest is Test {
         });
 
         vm.prank(user);
-        vm.expectRevert("Router: EXPIRED");
+        vm.expectRevert(Expired.selector);
         router.swap(params);
     }
 

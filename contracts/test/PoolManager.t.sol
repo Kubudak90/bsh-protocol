@@ -2,6 +2,20 @@
 pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
+import {
+    NotLocked,
+    AlreadyLocked,
+    ContractPaused,
+    NotGovernance,
+    ZeroAddress,
+    InvalidBaseFee,
+    PoolAlreadyInitialized,
+    PoolNotInitialized,
+    PoolNotFound,
+    ZeroAmount,
+    ProtocolFeeTooHigh,
+    InvalidArrays
+} from "../src/interfaces/Errors.sol";
 import "../src/core/PoolManager.sol";
 import "../src/interfaces/IPoolManager.sol";
 import "../src/interfaces/ILockCallback.sol";
@@ -238,7 +252,7 @@ contract PoolManagerTest is Test {
     }
 
     function test_initialize_doubleInit_reverts() public {
-        vm.expectRevert("PM: ALREADY_INITIALIZED");
+        vm.expectRevert(PoolAlreadyInitialized.selector);
         pm.initialize(poolKey, ACTIVE_BIN, BASE_FEE);
     }
 
@@ -249,10 +263,10 @@ contract PoolManagerTest is Test {
             binStep: 20,
             hook: address(0)
         });
-        vm.expectRevert("PM: INVALID_BASE_FEE");
+        vm.expectRevert(InvalidBaseFee.selector);
         pm.initialize(key2, ACTIVE_BIN, 0); // 0 is invalid
 
-        vm.expectRevert("PM: INVALID_BASE_FEE");
+        vm.expectRevert(InvalidBaseFee.selector);
         pm.initialize(key2, ACTIVE_BIN, 10001); // > 10000 is invalid
     }
 
@@ -276,20 +290,20 @@ contract PoolManagerTest is Test {
 
     function test_lock_noNestedLocks() public {
         // The harness already tests lock works; test that direct calls outside lock revert
-        vm.expectRevert("PM: NOT_LOCKED");
+        vm.expectRevert(NotLocked.selector);
         pm.swap(poolKey, true, 1000, "");
     }
 
     function test_lock_nestedLock_reverts() public {
         // Create a harness that tries to re-enter lock
         ReenterLockHarness reenterHarness = new ReenterLockHarness(pm);
-        vm.expectRevert("PM: ALREADY_LOCKED");
+        vm.expectRevert(AlreadyLocked.selector);
         reenterHarness.tryReenterLock();
     }
 
     function test_settle_nothingToSettle_reverts() public {
         // Try to settle outside of lock
-        vm.expectRevert("PM: NOT_LOCKED");
+        vm.expectRevert(NotLocked.selector);
         pm.settle(address(tokenA));
     }
 
@@ -355,7 +369,7 @@ contract PoolManagerTest is Test {
     function test_mint_emptyArrays_reverts() public {
         uint24[] memory binIds = new uint24[](0);
         uint256[] memory amounts = new uint256[](0);
-        vm.expectRevert("PM: INVALID_ARRAYS");
+        vm.expectRevert(InvalidArrays.selector);
         harness.doMint(poolKey, binIds, amounts, "");
     }
 
@@ -371,7 +385,7 @@ contract PoolManagerTest is Test {
         binIds[0] = ACTIVE_BIN;
         amounts[0] = 10_000;
 
-        vm.expectRevert("PM: POOL_NOT_INITIALIZED");
+        vm.expectRevert(PoolNotInitialized.selector);
         harness.doMint(fakeKey, binIds, amounts, "");
     }
 
@@ -399,7 +413,7 @@ contract PoolManagerTest is Test {
 
     function test_swap_zeroAmount_reverts() public {
         _addDefaultLiquidity();
-        vm.expectRevert("PM: ZERO_AMOUNT");
+        vm.expectRevert(ZeroAmount.selector);
         harness.doSwap(poolKey, true, 0, "");
     }
 
@@ -494,12 +508,12 @@ contract PoolManagerTest is Test {
 
     function test_setProtocolFee_tooHigh_reverts() public {
         vm.prank(governance);
-        vm.expectRevert("PM: PROTOCOL_FEE_TOO_HIGH");
+        vm.expectRevert(ProtocolFeeTooHigh.selector);
         pm.setProtocolFee(2501);
     }
 
     function test_setProtocolFee_notGovernance_reverts() public {
-        vm.expectRevert("PM: NOT_GOVERNANCE");
+        vm.expectRevert(NotGovernance.selector);
         pm.setProtocolFee(100);
     }
 
@@ -515,7 +529,7 @@ contract PoolManagerTest is Test {
             binStep: 50,
             hook: address(0)
         });
-        vm.expectRevert("PM: PAUSED");
+        vm.expectRevert(ContractPaused.selector);
         pm.initialize(key2, ACTIVE_BIN, BASE_FEE);
     }
 
@@ -536,7 +550,7 @@ contract PoolManagerTest is Test {
 
     function test_transferGovernance_toZero_reverts() public {
         vm.prank(governance);
-        vm.expectRevert("PM: ZERO_GOVERNANCE");
+        vm.expectRevert(ZeroAddress.selector);
         pm.transferGovernance(address(0));
     }
 
@@ -551,7 +565,7 @@ contract PoolManagerTest is Test {
     }
 
     function test_getPoolKey_notFound_reverts() public {
-        vm.expectRevert("PM: POOL_NOT_FOUND");
+        vm.expectRevert(PoolNotFound.selector);
         pm.getPoolKey(bytes32(0));
     }
 

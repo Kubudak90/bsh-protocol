@@ -13,6 +13,36 @@ import {BinBitmap} from "./BinBitmap.sol";
 import {FeeCalculator} from "./FeeCalculator.sol";
 import {FlashAccounting} from "./FlashAccounting.sol";
 import {HookFlags} from "../hooks/HookFlags.sol";
+import {
+    NotLocked,
+    AlreadyLocked,
+    ContractPaused,
+    NotGovernance,
+    ZeroAddress,
+    InvalidBaseFee,
+    PoolAlreadyInitialized,
+    PoolNotInitialized,
+    ZeroAmount,
+    ZeroOutput,
+    InvalidHookReturn,
+    SwapRejectedByHook,
+    MintRejectedByHook,
+    BurnRejectedByHook,
+    DeltaOverrideNotAllowed,
+    DeltaOverrideExceeded,
+    HookDepthExceeded,
+    NothingToSettle,
+    NothingToTake,
+    TakeExceedsDelta,
+    ZeroRecipient,
+    TransferFailed,
+    ProtocolFeeTooHigh,
+    AlreadyPaused,
+    NotPaused,
+    NoFeesToCollect,
+    InvalidArrays,
+    PoolNotFound
+} from "../interfaces/Errors.sol";
 
 /// @title PoolManager
 /// @notice BSH Protocol singleton: all pools live in one contract.
@@ -79,24 +109,24 @@ contract PoolManager is IPoolManager {
     // ═══════════════════ MODIFIERS ═══════════════════
 
     modifier onlyDuringLock() {
-        require(currentLocker != address(0), "PM: NOT_LOCKED");
+        if (currentLocker == address(0)) revert NotLocked();
         _;
     }
 
     modifier notPaused() {
-        require(!paused, "PM: PAUSED");
+        if (paused) revert ContractPaused();
         _;
     }
 
     modifier onlyGovernance() {
-        require(msg.sender == governance, "PM: NOT_GOVERNANCE");
+        if (msg.sender != governance) revert NotGovernance();
         _;
     }
 
     // ═══════════════════ CONSTRUCTOR ═══════════════════
 
     constructor(address _governance) {
-        require(_governance != address(0), "PM: ZERO_GOVERNANCE");
+        if (_governance == address(0)) revert ZeroAddress();
         governance = _governance;
     }
 
@@ -111,7 +141,7 @@ contract PoolManager is IPoolManager {
         // 1. Validate PoolKey
         PoolKey memory keyMem = key;
         keyMem.validate();
-        require(baseFee >= 1 && baseFee <= 10000, "PM: INVALID_BASE_FEE");
+        if (baseFee < 1 || baseFee > 10000) revert InvalidBaseFee();
 
         // 2. Validate hook flags if hook is set
         if (key.hook != address(0)) {
@@ -120,12 +150,12 @@ contract PoolManager is IPoolManager {
 
         // 3. Compute poolId
         poolId = keyMem.toId();
-        require(!pools[poolId].initialized, "PM: ALREADY_INITIALIZED");
+        if (pools[poolId].initialized) revert PoolAlreadyInitialized();
 
         // 4. Call hook.beforeInitialize if enabled
         if (key.hook != address(0) && HookFlags.hasBeforeInitialize(key.hook)) {
             bytes4 sel = IHook(key.hook).beforeInitialize(msg.sender, key, activeBinId);
-            require(sel == IHook.beforeInitialize.selector, "PM: INVALID_HOOK_RETURN");
+            if (sel != IHook.beforeInitialize.selector) revert InvalidHookReturn();
         }
 
         // 5. Initialize pool state
@@ -141,7 +171,7 @@ contract PoolManager is IPoolManager {
         // 7. Call hook.afterInitialize if enabled
         if (key.hook != address(0) && HookFlags.hasAfterInitialize(key.hook)) {
             bytes4 sel = IHook(key.hook).afterInitialize(msg.sender, key, activeBinId);
-            require(sel == IHook.afterInitialize.selector, "PM: INVALID_HOOK_RETURN");
+            if (sel != IHook.afterInitialize.selector) revert InvalidHookReturn();
         }
 
         // 8. Emit
@@ -152,7 +182,7 @@ contract PoolManager is IPoolManager {
 
     /// @inheritdoc IPoolManager
     function lock(bytes calldata data) external notPaused returns (bytes memory result) {
-        require(currentLocker == address(0), "PM: ALREADY_LOCKED");
+        if (currentLocker != address(0)) revert AlreadyLocked();
         currentLocker = msg.sender;
 
         result = ILockCallback(msg.sender).lockCallback(data);
@@ -180,17 +210,17 @@ contract PoolManager is IPoolManager {
         uint128 amountIn,
         bytes calldata hookData
     ) external onlyDuringLock returns (int128 deltaX, int128 deltaY) {
-        require(amountIn > 0, "PM: ZERO_AMOUNT");
+        if (amountIn == 0) revert ZeroAmount();
 
         SwapState memory s;
         s.poolId = _computePoolId(key);
-        require(pools[s.poolId].initialized, "PM: POOL_NOT_INITIALIZED");
+        if (!pools[s.poolId].initialized) revert PoolNotInitialized();
 
         s.activeBinBefore = pools[s.poolId].activeBinId;
         s.effectiveFee = _resolveSwapFee(key, swapForY, amountIn, hookData, pools[s.poolId].baseFee);
 
         (s.amountOut, s.binsCrossed) = pools[s.poolId].swap(key.binStep, swapForY, amountIn, s.effectiveFee);
-        require(s.amountOut > 0, "PM: ZERO_OUTPUT");
+        if (s.amountOut == 0) revert ZeroOutput();
 
         _collectSwapProtocolFee(key, swapForY, amountIn, s.effectiveFee, pools[s.poolId].protocolFee);
 
@@ -212,11 +242,11 @@ contract PoolManager is IPoolManager {
         uint256[] calldata amounts,
         bytes calldata hookData
     ) external onlyDuringLock returns (int128 deltaX, int128 deltaY) {
-        require(binIds.length > 0 && binIds.length == amounts.length, "PM: INVALID_ARRAYS");
+        if (binIds.length == 0 || binIds.length != amounts.length) revert InvalidArrays();
 
         bytes32 poolId = _computePoolId(key);
         BinEngine.PoolState storage pool = pools[poolId];
-        require(pool.initialized, "PM: POOL_NOT_INITIALIZED");
+        if (!pool.initialized) revert PoolNotInitialized();
 
         // Hook: beforeMint
         _beforeMintHook(key, binIds, amounts, hookData);
@@ -244,11 +274,11 @@ contract PoolManager is IPoolManager {
         uint256[] calldata amounts,
         bytes calldata hookData
     ) external onlyDuringLock returns (int128 deltaX, int128 deltaY) {
-        require(binIds.length > 0 && binIds.length == amounts.length, "PM: INVALID_ARRAYS");
+        if (binIds.length == 0 || binIds.length != amounts.length) revert InvalidArrays();
 
         bytes32 poolId = _computePoolId(key);
         BinEngine.PoolState storage pool = pools[poolId];
-        require(pool.initialized, "PM: POOL_NOT_INITIALIZED");
+        if (!pool.initialized) revert PoolNotInitialized();
 
         // Hook: beforeBurn
         _beforeBurnHook(key, binIds, amounts, hookData);
@@ -272,19 +302,19 @@ contract PoolManager is IPoolManager {
     /// @inheritdoc IPoolManager
     function settle(address token) external onlyDuringLock returns (uint256 paid) {
         int256 currentDelta = FlashAccounting.getCurrencyDelta(token);
-        require(currentDelta > 0, "PM: NOTHING_TO_SETTLE");
+        if (currentDelta <= 0) revert NothingToSettle();
         paid = uint256(currentDelta);
         FlashAccounting.setDelta(token, 0);
     }
 
     /// @inheritdoc IPoolManager
     function take(address token, address to, uint256 amount) external onlyDuringLock {
-        require(to != address(0), "PM: ZERO_RECIPIENT");
-        require(amount > 0, "PM: ZERO_AMOUNT");
+        if (to == address(0)) revert ZeroRecipient();
+        if (amount == 0) revert ZeroAmount();
 
         int256 currentDelta = FlashAccounting.getCurrencyDelta(token);
-        require(currentDelta < 0, "PM: NOTHING_TO_TAKE");
-        require(uint256(-currentDelta) >= amount, "PM: TAKE_EXCEEDS_DELTA");
+        if (currentDelta >= 0) revert NothingToTake();
+        if (uint256(-currentDelta) < amount) revert TakeExceedsDelta();
 
         FlashAccounting.updateDelta(token, int256(amount));
         _transferOut(token, to, amount);
@@ -314,7 +344,7 @@ contract PoolManager is IPoolManager {
 
     /// @notice Get the PoolKey for a given pool ID.
     function getPoolKey(bytes32 poolId) external view returns (PoolKey memory) {
-        require(poolExists[poolId], "PM: POOL_NOT_FOUND");
+        if (!poolExists[poolId]) revert PoolNotFound();
         return poolKeys[poolId];
     }
 
@@ -322,7 +352,7 @@ contract PoolManager is IPoolManager {
 
     /// @notice Set the global protocol fee (0-2500 = 0%-25% of swap fee).
     function setProtocolFee(uint24 fee) external onlyGovernance {
-        require(fee <= MAX_PROTOCOL_FEE, "PM: PROTOCOL_FEE_TOO_HIGH");
+        if (fee > MAX_PROTOCOL_FEE) revert ProtocolFeeTooHigh();
         emit ProtocolFeeUpdated(globalProtocolFee, fee);
         globalProtocolFee = fee;
     }
@@ -339,21 +369,21 @@ contract PoolManager is IPoolManager {
 
     /// @notice Pause all pool operations (emergency).
     function emergencyPause() external onlyGovernance {
-        require(!paused, "PM: ALREADY_PAUSED");
+        if (paused) revert AlreadyPaused();
         paused = true;
         emit Paused(msg.sender);
     }
 
     /// @notice Unpause pool operations.
     function unpause() external onlyGovernance {
-        require(paused, "PM: NOT_PAUSED");
+        if (!paused) revert NotPaused();
         paused = false;
         emit Unpaused(msg.sender);
     }
 
     /// @notice Transfer governance to a new address.
     function transferGovernance(address newGovernance) external onlyGovernance {
-        require(newGovernance != address(0), "PM: ZERO_GOVERNANCE");
+        if (newGovernance == address(0)) revert ZeroAddress();
         emit GovernanceTransferred(governance, newGovernance);
         governance = newGovernance;
     }
@@ -377,8 +407,8 @@ contract PoolManager is IPoolManager {
                 currentLocker, key, swapForY, amountIn, hookData
             );
             _decrementHookDepth();
-            require(sel == IHook.beforeSwap.selector, "PM: INVALID_HOOK_RETURN");
-            require(proceed, "PM: SWAP_REJECTED_BY_HOOK");
+            if (sel != IHook.beforeSwap.selector) revert InvalidHookReturn();
+            if (!proceed) revert SwapRejectedByHook();
             if (feeOverride > 0) effectiveFee = feeOverride;
         }
 
@@ -442,10 +472,10 @@ contract PoolManager is IPoolManager {
             currentLocker, key, swapForY, amountIn, amountOut, newActiveBin
         );
         _decrementHookDepth();
-        require(sel == IHook.afterSwap.selector, "PM: INVALID_HOOK_RETURN");
+        if (sel != IHook.afterSwap.selector) revert InvalidHookReturn();
 
         if (deltaOverride != 0) {
-            require(HookFlags.hasAfterSwapReturnDelta(key.hook), "PM: DELTA_OVERRIDE_NOT_ALLOWED");
+            if (!HookFlags.hasAfterSwapReturnDelta(key.hook)) revert DeltaOverrideNotAllowed();
             if (swapForY) {
                 FlashAccounting.updateDelta(key.tokenY, int256(deltaOverride));
                 deltaY += deltaOverride;
@@ -470,7 +500,7 @@ contract PoolManager is IPoolManager {
         _incrementHookDepth();
         bytes4 sel = IHook(key.hook).onBinCross(key, fromBin, toBin, direction);
         _decrementHookDepth();
-        require(sel == IHook.onBinCross.selector, "PM: INVALID_HOOK_RETURN");
+        if (sel != IHook.onBinCross.selector) revert InvalidHookReturn();
     }
 
     // ═══════════════════ INTERNAL: Mint/Burn Hook Helpers ═══════════════════
@@ -487,8 +517,8 @@ contract PoolManager is IPoolManager {
             currentLocker, key, binIds, amounts, hookData
         );
         _decrementHookDepth();
-        require(sel == IHook.beforeMint.selector, "PM: INVALID_HOOK_RETURN");
-        require(proceed, "PM: MINT_REJECTED_BY_HOOK");
+        if (sel != IHook.beforeMint.selector) revert InvalidHookReturn();
+        if (!proceed) revert MintRejectedByHook();
     }
 
     function _afterMintHook(
@@ -500,7 +530,7 @@ contract PoolManager is IPoolManager {
         _incrementHookDepth();
         bytes4 sel = IHook(key.hook).afterMint(currentLocker, key, binIds, amounts);
         _decrementHookDepth();
-        require(sel == IHook.afterMint.selector, "PM: INVALID_HOOK_RETURN");
+        if (sel != IHook.afterMint.selector) revert InvalidHookReturn();
     }
 
     function _beforeBurnHook(
@@ -515,8 +545,8 @@ contract PoolManager is IPoolManager {
             currentLocker, key, binIds, amounts, hookData
         );
         _decrementHookDepth();
-        require(sel == IHook.beforeBurn.selector, "PM: INVALID_HOOK_RETURN");
-        require(proceed, "PM: BURN_REJECTED_BY_HOOK");
+        if (sel != IHook.beforeBurn.selector) revert InvalidHookReturn();
+        if (!proceed) revert BurnRejectedByHook();
     }
 
     function _afterBurnHook(
@@ -528,7 +558,7 @@ contract PoolManager is IPoolManager {
         _incrementHookDepth();
         bytes4 sel = IHook(key.hook).afterBurn(currentLocker, key, binIds, amounts);
         _decrementHookDepth();
-        require(sel == IHook.afterBurn.selector, "PM: INVALID_HOOK_RETURN");
+        if (sel != IHook.afterBurn.selector) revert InvalidHookReturn();
     }
 
     // ═══════════════════ INTERNAL: Shared Helpers ═══════════════════
@@ -546,7 +576,7 @@ contract PoolManager is IPoolManager {
 
     function _incrementHookDepth() internal {
         hookCallDepth++;
-        require(hookCallDepth <= MAX_HOOK_CALL_DEPTH, "PM: HOOK_DEPTH_EXCEEDED");
+        if (hookCallDepth > MAX_HOOK_CALL_DEPTH) revert HookDepthExceeded();
     }
 
     function _decrementHookDepth() internal {
@@ -571,6 +601,6 @@ contract PoolManager is IPoolManager {
         (bool success, bytes memory data) = token.call(
             abi.encodeWithSelector(0xa9059cbb, to, amount)
         );
-        require(success && (data.length == 0 || abi.decode(data, (bool))), "PM: TRANSFER_FAILED");
+        if (!success || !(data.length == 0 || abi.decode(data, (bool)))) revert TransferFailed();
     }
 }

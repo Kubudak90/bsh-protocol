@@ -4,6 +4,20 @@ pragma solidity ^0.8.24;
 import {IPoolManager} from "../interfaces/IPoolManager.sol";
 import {ILockCallback} from "../interfaces/ILockCallback.sol";
 import {PoolKey} from "../interfaces/Types.sol";
+import {
+    Expired,
+    EmptyPath,
+    PathMismatch,
+    ZeroAmount,
+    InsufficientOutput,
+    EmptyBins,
+    ExcessiveX,
+    ExcessiveY,
+    InsufficientX,
+    InsufficientY,
+    InvalidOp,
+    TransferFromFailed
+} from "../interfaces/Errors.sol";
 
 /// @title Router
 /// @notice User-facing periphery contract that abstracts the PoolManager lock mechanism.
@@ -81,7 +95,7 @@ contract Router is ILockCallback {
     // ═══════════════════ MODIFIERS ═══════════════════
 
     modifier checkDeadline(uint256 deadline) {
-        require(block.timestamp <= deadline, "Router: EXPIRED");
+        if (block.timestamp > deadline) revert Expired();
         _;
     }
 
@@ -102,16 +116,16 @@ contract Router is ILockCallback {
         checkDeadline(params.deadline)
         returns (uint128 amountOut)
     {
-        require(params.path.length > 0, "Router: EMPTY_PATH");
-        require(params.path.length == params.swapForY.length, "Router: PATH_MISMATCH");
-        require(params.amountIn > 0, "Router: ZERO_AMOUNT");
+        if (params.path.length == 0) revert EmptyPath();
+        if (params.path.length != params.swapForY.length) revert PathMismatch();
+        if (params.amountIn == 0) revert ZeroAmount();
 
         bytes memory result = poolManager.lock(
             abi.encode(OP_SWAP, msg.sender, abi.encode(params))
         );
         amountOut = abi.decode(result, (uint128));
 
-        require(amountOut >= params.minAmountOut, "Router: INSUFFICIENT_OUTPUT");
+        if (amountOut < params.minAmountOut) revert InsufficientOutput();
         emit SwapExecuted(msg.sender, params.amountIn, amountOut);
     }
 
@@ -124,15 +138,15 @@ contract Router is ILockCallback {
         checkDeadline(params.deadline)
         returns (uint128 amountX, uint128 amountY)
     {
-        require(params.binIds.length > 0, "Router: EMPTY_BINS");
+        if (params.binIds.length == 0) revert EmptyBins();
 
         bytes memory result = poolManager.lock(
             abi.encode(OP_MINT, msg.sender, abi.encode(params))
         );
         (amountX, amountY) = abi.decode(result, (uint128, uint128));
 
-        require(amountX <= params.maxAmountX, "Router: EXCESSIVE_X");
-        require(amountY <= params.maxAmountY, "Router: EXCESSIVE_Y");
+        if (amountX > params.maxAmountX) revert ExcessiveX();
+        if (amountY > params.maxAmountY) revert ExcessiveY();
 
         emit LiquidityAdded(msg.sender, _poolId(params.key), amountX, amountY);
     }
@@ -146,15 +160,15 @@ contract Router is ILockCallback {
         checkDeadline(params.deadline)
         returns (uint128 amountX, uint128 amountY)
     {
-        require(params.binIds.length > 0, "Router: EMPTY_BINS");
+        if (params.binIds.length == 0) revert EmptyBins();
 
         bytes memory result = poolManager.lock(
             abi.encode(OP_BURN, msg.sender, abi.encode(params))
         );
         (amountX, amountY) = abi.decode(result, (uint128, uint128));
 
-        require(amountX >= params.minAmountX, "Router: INSUFFICIENT_X");
-        require(amountY >= params.minAmountY, "Router: INSUFFICIENT_Y");
+        if (amountX < params.minAmountX) revert InsufficientX();
+        if (amountY < params.minAmountY) revert InsufficientY();
 
         emit LiquidityRemoved(msg.sender, _poolId(params.key), amountX, amountY);
     }
@@ -164,7 +178,7 @@ contract Router is ILockCallback {
     /// @inheritdoc ILockCallback
     /// @dev Called by PoolManager during lock(). Routes to the appropriate operation.
     function lockCallback(bytes calldata data) external override returns (bytes memory) {
-        require(msg.sender == address(poolManager), "Router: NOT_POOL_MANAGER");
+        if (msg.sender != address(poolManager)) revert InvalidOp();
 
         (uint8 op, address sender, bytes memory opData) = abi.decode(data, (uint8, address, bytes));
 
@@ -175,7 +189,7 @@ contract Router is ILockCallback {
         } else if (op == OP_BURN) {
             return _executeBurn(sender, opData);
         } else {
-            revert("Router: INVALID_OP");
+            revert InvalidOp();
         }
     }
 
@@ -314,12 +328,11 @@ contract Router is ILockCallback {
     /// @dev Transfer ERC-20 tokens from one address to another.
     function _transferFrom(address from, address to, address token, uint256 amount) internal {
         (bool success, bytes memory returnData) = token.call(
-            abi.encodeWithSelector(0x23b872dd, from, to, amount) // transferFrom(address,address,uint256)
+            abi.encodeWithSelector(0x23b872dd, from, to, amount)
         );
-        require(
-            success && (returnData.length == 0 || abi.decode(returnData, (bool))),
-            "Router: TRANSFER_FROM_FAILED"
-        );
+        if (!success || !(returnData.length == 0 || abi.decode(returnData, (bool)))) {
+            revert TransferFromFailed();
+        }
     }
 
     // ═══════════════════ INTERNAL: Helpers ═══════════════════
