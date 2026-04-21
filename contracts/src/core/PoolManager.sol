@@ -13,6 +13,7 @@ import {BinBitmap} from "./BinBitmap.sol";
 import {FeeCalculator} from "./FeeCalculator.sol";
 import {FlashAccounting} from "./FlashAccounting.sol";
 import {HookFlags} from "../hooks/HookFlags.sol";
+import {IHookRegistry} from "../interfaces/IHookRegistry.sol";
 import {
     NotLocked,
     AlreadyLocked,
@@ -41,7 +42,8 @@ import {
     NotPaused,
     NoFeesToCollect,
     InvalidArrays,
-    PoolNotFound
+    PoolNotFound,
+    HookNotApproved
 } from "../interfaces/Errors.sol";
 
 /// @title PoolManager
@@ -83,6 +85,9 @@ contract PoolManager is IPoolManager {
 
     /// @notice Accumulated protocol fees per token, withdrawable by governance.
     mapping(address token => uint256) public protocolFees;
+
+    /// @notice The HookRegistry contract for Tier 2-3 hook governance.
+    IHookRegistry public hookRegistry;
 
     /// @notice Emergency pause flag.
     bool public paused;
@@ -147,6 +152,13 @@ contract PoolManager is IPoolManager {
         // 2. Validate hook flags if hook is set
         if (key.hook != address(0)) {
             HookFlags.validateFlags(key.hook);
+
+            // Tier 2-3 hooks require registry approval
+            uint8 tier = HookFlags.getTier(key.hook);
+            if (tier >= 2) {
+                if (address(hookRegistry) == address(0)) revert HookNotApproved();
+                if (!hookRegistry.isApproved(key.hook)) revert HookNotApproved();
+            }
         }
 
         // 3. Compute poolId
@@ -387,6 +399,12 @@ contract PoolManager is IPoolManager {
         if (newGovernance == address(0)) revert ZeroAddress();
         emit GovernanceTransferred(governance, newGovernance);
         governance = newGovernance;
+    }
+
+    /// @notice Set the HookRegistry address. Only callable by governance.
+    function setHookRegistry(IHookRegistry _registry) external onlyGovernance {
+        if (address(_registry) == address(0)) revert ZeroAddress();
+        hookRegistry = _registry;
     }
 
     // ═══════════════════ INTERNAL: Swap Helpers ═══════════════════

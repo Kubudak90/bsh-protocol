@@ -15,7 +15,8 @@ import {
     ZeroAmount,
     ProtocolFeeTooHigh,
     InvalidArrays,
-    DeltaOverrideExceeded
+    DeltaOverrideExceeded,
+    HookNotApproved
 } from "../src/interfaces/Errors.sol";
 import "../src/core/PoolManager.sol";
 import "../src/interfaces/IPoolManager.sol";
@@ -24,6 +25,7 @@ import "../src/interfaces/IHook.sol";
 import "../src/interfaces/Types.sol";
 import "../src/libraries/PoolKeyLib.sol";
 import "../src/libraries/BinMath.sol";
+import {HookRegistry} from "../src/hooks/HookRegistry.sol";
 
 // ═══════════════════ MOCK ERC20 ═══════════════════
 
@@ -625,13 +627,68 @@ contract PoolManagerTest is Test {
 
     // ═══════════════════ DELTA OVERRIDE LIMIT TEST ═══════════════════
 
+    function test_initialize_tier2HookWithoutRegistry_reverts() public {
+        // Tier 2 hook address: tier=2 (bits 13:12=10 → 0x2000) | beforeSwap (bit 9=1 → 0x0200)
+        address tier2HookAddr = address(uint160(0x2200));
+
+        PoolKey memory key = PoolKey({
+            tokenX: address(tokenA),
+            tokenY: address(tokenB),
+            binStep: BIN_STEP,
+            hook: tier2HookAddr
+        });
+
+        // No HookRegistry set → should revert
+        vm.expectRevert(HookNotApproved.selector);
+        pm.initialize(key, ACTIVE_BIN, BASE_FEE);
+    }
+
+    function test_initialize_tier2HookWithRegistry_success() public {
+        // Deploy and set HookRegistry
+        HookRegistry registry = new HookRegistry(governance);
+        vm.prank(governance);
+        pm.setHookRegistry(IHookRegistry(address(registry)));
+
+        // Tier 2 hook address
+        address tier2HookAddr = address(uint160(0x2200));
+
+        // Register hook in registry
+        vm.prank(governance);
+        registry.registerHook(tier2HookAddr, 2);
+
+        // Advance past timelock and approve
+        vm.warp(block.timestamp + 3 days);
+        registry.approveHook(tier2HookAddr);
+
+        PoolKey memory key = PoolKey({
+            tokenX: address(tokenA),
+            tokenY: address(tokenB),
+            binStep: BIN_STEP,
+            hook: tier2HookAddr
+        });
+
+        // Should succeed now
+        bytes32 pid = pm.initialize(key, ACTIVE_BIN, BASE_FEE);
+        assertTrue(pid != bytes32(0));
+    }
+
     function test_deltaOverride_exceedsLimit_reverts() public {
-        // Tier 3 hook address: last 14 bits encode tier=3, afterSwap=1, afterSwapReturnDelta=1
-        // Tier=3 (bits 13:12 = 11 → 0x3000) | afterSwap (bit 8 = 1 → 0x0100) | afterSwapReturnDelta (bit 0 = 1 → 0x0001)
+        // Setup HookRegistry and approve Tier 3 hook
+        HookRegistry registry = new HookRegistry(governance);
+        vm.prank(governance);
+        pm.setHookRegistry(IHookRegistry(address(registry)));
+
+        // Tier 3 hook address: tier=3 (0x3000) | afterSwap (0x0100) | afterSwapReturnDelta (0x0001) = 0x3101
         address tier3HookAddr = address(uint160(0x3101));
         Tier3HookMock mockImpl = new Tier3HookMock();
         vm.etch(tier3HookAddr, address(mockImpl).code);
         Tier3HookMock mock = Tier3HookMock(tier3HookAddr);
+
+        // Register and approve hook in registry
+        vm.prank(governance);
+        registry.registerHook(tier3HookAddr, 3);
+        vm.warp(block.timestamp + 3 days);
+        registry.approveHook(tier3HookAddr);
 
         // Create pool with Tier 3 hook
         PoolKey memory key = PoolKey({
@@ -640,7 +697,7 @@ contract PoolManagerTest is Test {
             binStep: BIN_STEP,
             hook: tier3HookAddr
         });
-        bytes32 pid = pm.initialize(key, ACTIVE_BIN, BASE_FEE);
+        pm.initialize(key, ACTIVE_BIN, BASE_FEE);
 
         // Add liquidity so swap can execute
         uint24[] memory binIds = new uint24[](1);
