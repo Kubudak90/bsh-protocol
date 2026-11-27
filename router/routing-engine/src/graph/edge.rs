@@ -1,3 +1,4 @@
+use crate::bin_math::BinBitmap;
 use ethers::types::Address;
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +34,16 @@ pub struct PoolEdge {
     /// Approximate total liquidity across all bins (used for routing weight/scoring)
     pub total_liquidity: u128,
 
+    /// Reserve of token X in the active bin (for spot price calculation)
+    pub reserve_x: u128,
+
+    /// Reserve of token Y in the active bin (for spot price calculation)
+    pub reserve_y: u128,
+
+    /// Bin bitmap for O(1) liquidity lookup (optional)
+    #[serde(skip)]
+    pub bitmap: Option<BinBitmap>,
+
     /// Hook contract address (Address::zero() if no hook)
     pub hook_address: Address,
 }
@@ -57,6 +68,9 @@ impl PoolEdge {
             base_fee,
             protocol_fee: 0,
             total_liquidity,
+            reserve_x: 0,
+            reserve_y: 0,
+            bitmap: None,
             hook_address: Address::zero(),
         }
     }
@@ -83,6 +97,9 @@ impl PoolEdge {
             base_fee,
             protocol_fee,
             total_liquidity,
+            reserve_x: 0,
+            reserve_y: 0,
+            bitmap: None,
             hook_address,
         }
     }
@@ -120,6 +137,27 @@ impl PoolEdge {
     /// Get the effective fee in basis points (base fee only, protocol fee is taken from base fee).
     pub fn effective_fee_bps(&self) -> u32 {
         self.base_fee
+    }
+
+    /// Set reserves for this pool (builder pattern).
+    pub fn with_reserves(mut self, reserve_x: u128, reserve_y: u128) -> Self {
+        self.reserve_x = reserve_x;
+        self.reserve_y = reserve_y;
+        self
+    }
+
+    /// Set bitmap for this pool (builder pattern).
+    pub fn with_bitmap(mut self, bitmap: BinBitmap) -> Self {
+        self.bitmap = Some(bitmap);
+        self
+    }
+
+    /// Calculate spot price as reserve_y / reserve_x.
+    pub fn spot_price(&self) -> f64 {
+        if self.reserve_x == 0 {
+            return 0.0;
+        }
+        self.reserve_y as f64 / self.reserve_x as f64
     }
 
     /// Get the current market price at the active bin (128.128 fixed-point).

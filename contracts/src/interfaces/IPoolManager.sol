@@ -150,4 +150,13 @@ interface IPoolManager {
         external
         view
         returns (uint128 reserveX, uint128 reserveY, uint256 totalSupply);
+
+    /// @notice Get the PoolKey for a given pool ID.
+    /// @param poolId The pool identifier.
+    /// @return The PoolKey associated with the pool ID.
+    function getPoolKey(bytes32 poolId) external view returns (PoolKey memory);
+
+    /// @notice Get all initialized pool IDs.
+    /// @return Array of all pool IDs.
+    function getAllPools() external view returns (bytes32[] memory);
 }

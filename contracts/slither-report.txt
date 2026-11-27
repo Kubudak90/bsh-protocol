@@ -1,0 +1,373 @@
+'forge clean' running (wd: /Users/huseyinarslan/Desktop/bsh-protocol.nosync/contracts)
+'forge config --json' running
+'forge build --build-info src/core/PoolManager.sol' running (wd: /Users/huseyinarslan/Desktop/bsh-protocol.nosync/contracts)
+INFO:Detectors:
+Detector: incorrect-exp
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) has bitwise-xor operator ^ instead of the exponentiation operator **: 
+	 - inverse = (3 * denominator) ^ 2 (src/libraries/BinMath.sol#196)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#incorrect-exponentiation
+INFO:Detectors:
+Detector: divide-before-multiply
+PoolManager._collectSwapProtocolFee(PoolKey,bool,uint128,uint24,uint24) (src/core/PoolManager.sol#443-457) performs a multiplication on the result of a division:
+	- totalFeeAmount = (uint256(amountIn) * uint256(effectiveFee)) / 10_000 (src/core/PoolManager.sol#451)
+	- pFee = (totalFeeAmount * uint256(poolProtocolFee)) / 10_000 (src/core/PoolManager.sol#452)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse = (3 * denominator) ^ 2 (src/libraries/BinMath.sol#196)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#197)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#198)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#199)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#200)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#201)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- denominator = denominator / twos (src/libraries/BinMath.sol#190)
+	- inverse *= 2 - denominator * inverse (src/libraries/BinMath.sol#202)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) performs a multiplication on the result of a division:
+	- prod0 = prod0 / twos (src/libraries/BinMath.sol#191)
+	- result = prod0 * inverse (src/libraries/BinMath.sol#204)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#divide-before-multiply
+INFO:Detectors:
+Detector: reentrancy-no-eth
+Reentrancy in PoolManager._afterBurnHook(PoolKey,uint24[],uint256[]) (src/core/PoolManager.sol#582-592):
+	External calls:
+	- sel = IHook(key.hook).afterBurn(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#589)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#590)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._afterMintHook(PoolKey,uint24[],uint256[]) (src/core/PoolManager.sol#554-564):
+	External calls:
+	- sel = IHook(key.hook).afterMint(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#561)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#562)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._afterSwapHook(PoolKey,bool,uint128,uint128,uint24,int128,int128) (src/core/PoolManager.sol#477-518):
+	External calls:
+	- (sel,deltaOverride) = IHook(key.hook).afterSwap(currentLocker,key,swapForY,amountIn,amountOut,newActiveBin) (src/core/PoolManager.sol#491-493)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#494)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._beforeBurnHook(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#566-580):
+	External calls:
+	- (sel,proceed) = IHook(key.hook).beforeBurn(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#574-576)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#577)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._beforeMintHook(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#538-552):
+	External calls:
+	- (sel,proceed) = IHook(key.hook).beforeMint(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#546-548)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#549)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._notifyBinCross(PoolKey,uint24,uint24,uint24,bool) (src/core/PoolManager.sol#521-534):
+	External calls:
+	- sel = IHook(key.hook).onBinCross(key,fromBin,toBin,direction) (src/core/PoolManager.sol#531)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#532)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager._resolveSwapFee(PoolKey,bool,uint128,bytes,uint24) (src/core/PoolManager.sol#414-440):
+	External calls:
+	- (sel,proceed,feeOverride) = IHook(key.hook).beforeSwap(currentLocker,key,swapForY,amountIn,hookData) (src/core/PoolManager.sol#426-428)
+	State variables written after the call(s):
+	- _decrementHookDepth() (src/core/PoolManager.sol#429)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312):
+	External calls:
+	- _beforeBurnHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#298)
+		- (sel,proceed) = IHook(key.hook).beforeBurn(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#574-576)
+	- _afterBurnHook(key,binIds,amounts) (src/core/PoolManager.sol#309)
+		- sel = IHook(key.hook).afterBurn(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#589)
+	State variables written after the call(s):
+	- _afterBurnHook(key,binIds,amounts) (src/core/PoolManager.sol#309)
+		- hookCallDepth ++ (src/core/PoolManager.sol#608)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193):
+	External calls:
+	- sel = IHook(key.hook).beforeInitialize(msg.sender,key,activeBinId) (src/core/PoolManager.sol#171)
+	State variables written after the call(s):
+	- pools[poolId].activeBinId = activeBinId (src/core/PoolManager.sol#176)
+	PoolManager.pools (src/core/PoolManager.sol#67) can be used in cross function reentrancies:
+	- PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312)
+	- PoolManager.getBin(bytes32,uint24) (src/core/PoolManager.sol#350-357)
+	- PoolManager.getPool(bytes32) (src/core/PoolManager.sol#340-347)
+	- PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193)
+	- PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280)
+	- PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248)
+	- pools[poolId].baseFee = baseFee (src/core/PoolManager.sol#177)
+	PoolManager.pools (src/core/PoolManager.sol#67) can be used in cross function reentrancies:
+	- PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312)
+	- PoolManager.getBin(bytes32,uint24) (src/core/PoolManager.sol#350-357)
+	- PoolManager.getPool(bytes32) (src/core/PoolManager.sol#340-347)
+	- PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193)
+	- PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280)
+	- PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248)
+	- pools[poolId].protocolFee = globalProtocolFee (src/core/PoolManager.sol#178)
+	PoolManager.pools (src/core/PoolManager.sol#67) can be used in cross function reentrancies:
+	- PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312)
+	- PoolManager.getBin(bytes32,uint24) (src/core/PoolManager.sol#350-357)
+	- PoolManager.getPool(bytes32) (src/core/PoolManager.sol#340-347)
+	- PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193)
+	- PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280)
+	- PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248)
+	- pools[poolId].initialized = true (src/core/PoolManager.sol#179)
+	PoolManager.pools (src/core/PoolManager.sol#67) can be used in cross function reentrancies:
+	- PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312)
+	- PoolManager.getBin(bytes32,uint24) (src/core/PoolManager.sol#350-357)
+	- PoolManager.getPool(bytes32) (src/core/PoolManager.sol#340-347)
+	- PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193)
+	- PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280)
+	- PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248)
+Reentrancy in PoolManager.lock(bytes) (src/core/PoolManager.sol#198-207):
+	External calls:
+	- result = ILockCallback(msg.sender).lockCallback(data) (src/core/PoolManager.sol#202)
+	State variables written after the call(s):
+	- currentLocker = address(0) (src/core/PoolManager.sol#206)
+	PoolManager.currentLocker (src/core/PoolManager.sol#76) can be used in cross function reentrancies:
+	- PoolManager._afterBurnHook(PoolKey,uint24[],uint256[]) (src/core/PoolManager.sol#582-592)
+	- PoolManager._afterMintHook(PoolKey,uint24[],uint256[]) (src/core/PoolManager.sol#554-564)
+	- PoolManager._afterSwapHook(PoolKey,bool,uint128,uint128,uint24,int128,int128) (src/core/PoolManager.sol#477-518)
+	- PoolManager._beforeBurnHook(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#566-580)
+	- PoolManager._beforeMintHook(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#538-552)
+	- PoolManager._resolveSwapFee(PoolKey,bool,uint128,bytes,uint24) (src/core/PoolManager.sol#414-440)
+	- PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312)
+	- PoolManager.currentLocker (src/core/PoolManager.sol#76)
+	- PoolManager.lock(bytes) (src/core/PoolManager.sol#198-207)
+	- PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280)
+	- PoolManager.onlyDuringLock() (src/core/PoolManager.sol#118-121)
+	- PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248)
+Reentrancy in PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280):
+	External calls:
+	- _beforeMintHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#266)
+		- (sel,proceed) = IHook(key.hook).beforeMint(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#546-548)
+	- _afterMintHook(key,binIds,amounts) (src/core/PoolManager.sol#277)
+		- sel = IHook(key.hook).afterMint(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#561)
+	State variables written after the call(s):
+	- _afterMintHook(key,binIds,amounts) (src/core/PoolManager.sol#277)
+		- hookCallDepth ++ (src/core/PoolManager.sol#608)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248):
+	External calls:
+	- s.effectiveFee = _resolveSwapFee(key,swapForY,amountIn,hookData,pools[s.poolId].baseFee) (src/core/PoolManager.sol#234)
+		- (sel,proceed,feeOverride) = IHook(key.hook).beforeSwap(currentLocker,key,swapForY,amountIn,hookData) (src/core/PoolManager.sol#426-428)
+	- (deltaX,deltaY) = _afterSwapHook(key,swapForY,amountIn,s.amountOut,pools[s.poolId].activeBinId,deltaX,deltaY) (src/core/PoolManager.sol#243)
+		- (sel,deltaOverride) = IHook(key.hook).afterSwap(currentLocker,key,swapForY,amountIn,amountOut,newActiveBin) (src/core/PoolManager.sol#491-493)
+	State variables written after the call(s):
+	- (deltaX,deltaY) = _afterSwapHook(key,swapForY,amountIn,s.amountOut,pools[s.poolId].activeBinId,deltaX,deltaY) (src/core/PoolManager.sol#243)
+		- hookCallDepth ++ (src/core/PoolManager.sol#608)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reentrancy in PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248):
+	External calls:
+	- s.effectiveFee = _resolveSwapFee(key,swapForY,amountIn,hookData,pools[s.poolId].baseFee) (src/core/PoolManager.sol#234)
+		- (sel,proceed,feeOverride) = IHook(key.hook).beforeSwap(currentLocker,key,swapForY,amountIn,hookData) (src/core/PoolManager.sol#426-428)
+	- (deltaX,deltaY) = _afterSwapHook(key,swapForY,amountIn,s.amountOut,pools[s.poolId].activeBinId,deltaX,deltaY) (src/core/PoolManager.sol#243)
+		- (sel,deltaOverride) = IHook(key.hook).afterSwap(currentLocker,key,swapForY,amountIn,amountOut,newActiveBin) (src/core/PoolManager.sol#491-493)
+	- _notifyBinCross(key,s.activeBinBefore,pools[s.poolId].activeBinId,s.binsCrossed,swapForY) (src/core/PoolManager.sol#245)
+		- sel = IHook(key.hook).onBinCross(key,fromBin,toBin,direction) (src/core/PoolManager.sol#531)
+	State variables written after the call(s):
+	- _notifyBinCross(key,s.activeBinBefore,pools[s.poolId].activeBinId,s.binsCrossed,swapForY) (src/core/PoolManager.sol#245)
+		- hookCallDepth ++ (src/core/PoolManager.sol#608)
+		- hookCallDepth -- (src/core/PoolManager.sol#613)
+	PoolManager.hookCallDepth (src/core/PoolManager.sol#79) can be used in cross function reentrancies:
+	- PoolManager._decrementHookDepth() (src/core/PoolManager.sol#612-614)
+	- PoolManager._incrementHookDepth() (src/core/PoolManager.sol#607-610)
+	- PoolManager.hookCallDepth (src/core/PoolManager.sol#79)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+INFO:Detectors:
+Detector: tautology
+BinBitmap._searchL1Right(BinBitmap.Bitmap,uint8,uint8) (src/core/BinBitmap.sol#106-117) contains a tautology or contradiction:
+	- l1StartBit > 255 (src/core/BinBitmap.sol#111)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#tautology-or-contradiction
+INFO:Detectors:
+Detector: uninitialized-local
+PoolManager.swap(PoolKey,bool,uint128,bytes).s (src/core/PoolManager.sol#229) is a local variable never initialized
+BinEngine.mint(BinEngine.PoolState,uint16,uint24[],uint256[]).totalY (src/core/BinEngine.sol#241) is a local variable never initialized
+BinEngine.mint(BinEngine.PoolState,uint16,uint24[],uint256[]).totalX (src/core/BinEngine.sol#240) is a local variable never initialized
+BinEngine.swap(BinEngine.PoolState,uint16,bool,uint128,uint24).s (src/core/BinEngine.sol#78) is a local variable never initialized
+BinEngine.burn(BinEngine.PoolState,uint24[],uint256[]).totalY (src/core/BinEngine.sol#325) is a local variable never initialized
+BinEngine.burn(BinEngine.PoolState,uint24[],uint256[]).totalX (src/core/BinEngine.sol#324) is a local variable never initialized
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#uninitialized-local-variables
+INFO:Detectors:
+Detector: reentrancy-benign
+Reentrancy in PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312):
+	External calls:
+	- _beforeBurnHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#298)
+		- (sel,proceed) = IHook(key.hook).beforeBurn(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#574-576)
+	State variables written after the call(s):
+	- _updateDeltas(key.tokenX,key.tokenY,int256(deltaX),int256(deltaY)) (src/core/PoolManager.sol#306)
+		- _tokenTouched[token] = true (src/core/PoolManager.sol#618)
+	- _updateDeltas(key.tokenX,key.tokenY,int256(deltaX),int256(deltaY)) (src/core/PoolManager.sol#306)
+		- _touchedTokens.push(token) (src/core/PoolManager.sol#619)
+Reentrancy in PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193):
+	External calls:
+	- sel = IHook(key.hook).beforeInitialize(msg.sender,key,activeBinId) (src/core/PoolManager.sol#171)
+	State variables written after the call(s):
+	- poolExists[poolId] = true (src/core/PoolManager.sol#183)
+	- poolKeys[poolId] = key (src/core/PoolManager.sol#182)
+Reentrancy in PoolManager.lock(bytes) (src/core/PoolManager.sol#198-207):
+	External calls:
+	- result = ILockCallback(msg.sender).lockCallback(data) (src/core/PoolManager.sol#202)
+	State variables written after the call(s):
+	- _clearTouchedTokens() (src/core/PoolManager.sol#205)
+		- _tokenTouched[_touchedTokens[i]] = false (src/core/PoolManager.sol#625)
+	- _clearTouchedTokens() (src/core/PoolManager.sol#205)
+		- delete _touchedTokens (src/core/PoolManager.sol#627)
+Reentrancy in PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280):
+	External calls:
+	- _beforeMintHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#266)
+		- (sel,proceed) = IHook(key.hook).beforeMint(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#546-548)
+	State variables written after the call(s):
+	- _updateDeltas(key.tokenX,key.tokenY,int256(deltaX),int256(deltaY)) (src/core/PoolManager.sol#274)
+		- _tokenTouched[token] = true (src/core/PoolManager.sol#618)
+	- _updateDeltas(key.tokenX,key.tokenY,int256(deltaX),int256(deltaY)) (src/core/PoolManager.sol#274)
+		- _touchedTokens.push(token) (src/core/PoolManager.sol#619)
+Reentrancy in PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248):
+	External calls:
+	- s.effectiveFee = _resolveSwapFee(key,swapForY,amountIn,hookData,pools[s.poolId].baseFee) (src/core/PoolManager.sol#234)
+		- (sel,proceed,feeOverride) = IHook(key.hook).beforeSwap(currentLocker,key,swapForY,amountIn,hookData) (src/core/PoolManager.sol#426-428)
+	State variables written after the call(s):
+	- (deltaX,deltaY) = _applySwapDeltas(key,swapForY,amountIn,s.amountOut) (src/core/PoolManager.sol#241)
+		- _tokenTouched[token] = true (src/core/PoolManager.sol#618)
+	- (deltaX,deltaY) = _applySwapDeltas(key,swapForY,amountIn,s.amountOut) (src/core/PoolManager.sol#241)
+		- _touchedTokens.push(token) (src/core/PoolManager.sol#619)
+	- _collectSwapProtocolFee(key,swapForY,amountIn,s.effectiveFee,pools[s.poolId].protocolFee) (src/core/PoolManager.sol#239)
+		- protocolFees[feeToken] += pFee (src/core/PoolManager.sol#455)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+INFO:Detectors:
+Detector: reentrancy-events
+Reentrancy in PoolManager.burn(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#285-312):
+	External calls:
+	- _beforeBurnHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#298)
+		- (sel,proceed) = IHook(key.hook).beforeBurn(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#574-576)
+	- _afterBurnHook(key,binIds,amounts) (src/core/PoolManager.sol#309)
+		- sel = IHook(key.hook).afterBurn(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#589)
+	Event emitted after the call(s):
+	- Burn(poolId,currentLocker,binIds,amounts,amountX,amountY) (src/core/PoolManager.sol#311)
+Reentrancy in PoolManager.collectProtocolFee(address,address) (src/core/PoolManager.sol#375-382):
+	External calls:
+	- _transferOut(token,to,amount) (src/core/PoolManager.sol#380)
+		- SafeERC20.safeTransfer(token,to,amount) (src/core/PoolManager.sol#631)
+		- (success,data) = token.call(abi.encodeWithSelector(0xa9059cbb,to,amount)) (src/libraries/SafeERC20.sol#8-10)
+	Event emitted after the call(s):
+	- ProtocolFeeCollected(token,to,amount) (src/core/PoolManager.sol#381)
+Reentrancy in PoolManager.initialize(PoolKey,uint24,uint24) (src/core/PoolManager.sol#143-193):
+	External calls:
+	- sel = IHook(key.hook).beforeInitialize(msg.sender,key,activeBinId) (src/core/PoolManager.sol#171)
+	- sel_scope_0 = IHook(key.hook).afterInitialize(msg.sender,key,activeBinId) (src/core/PoolManager.sol#187)
+	Event emitted after the call(s):
+	- PoolInitialized(poolId,key.tokenX,key.tokenY,key.binStep,activeBinId,baseFee,key.hook) (src/core/PoolManager.sol#192)
+Reentrancy in PoolManager.mint(PoolKey,uint24[],uint256[],bytes) (src/core/PoolManager.sol#253-280):
+	External calls:
+	- _beforeMintHook(key,binIds,amounts,hookData) (src/core/PoolManager.sol#266)
+		- (sel,proceed) = IHook(key.hook).beforeMint(currentLocker,key,binIds,amounts,hookData) (src/core/PoolManager.sol#546-548)
+	- _afterMintHook(key,binIds,amounts) (src/core/PoolManager.sol#277)
+		- sel = IHook(key.hook).afterMint(currentLocker,key,binIds,amounts) (src/core/PoolManager.sol#561)
+	Event emitted after the call(s):
+	- Mint(poolId,currentLocker,binIds,amounts,amountX,amountY) (src/core/PoolManager.sol#279)
+Reentrancy in PoolManager.swap(PoolKey,bool,uint128,bytes) (src/core/PoolManager.sol#221-248):
+	External calls:
+	- s.effectiveFee = _resolveSwapFee(key,swapForY,amountIn,hookData,pools[s.poolId].baseFee) (src/core/PoolManager.sol#234)
+		- (sel,proceed,feeOverride) = IHook(key.hook).beforeSwap(currentLocker,key,swapForY,amountIn,hookData) (src/core/PoolManager.sol#426-428)
+	- (deltaX,deltaY) = _afterSwapHook(key,swapForY,amountIn,s.amountOut,pools[s.poolId].activeBinId,deltaX,deltaY) (src/core/PoolManager.sol#243)
+		- (sel,deltaOverride) = IHook(key.hook).afterSwap(currentLocker,key,swapForY,amountIn,amountOut,newActiveBin) (src/core/PoolManager.sol#491-493)
+	- _notifyBinCross(key,s.activeBinBefore,pools[s.poolId].activeBinId,s.binsCrossed,swapForY) (src/core/PoolManager.sol#245)
+		- sel = IHook(key.hook).onBinCross(key,fromBin,toBin,direction) (src/core/PoolManager.sol#531)
+	Event emitted after the call(s):
+	- Swap(s.poolId,currentLocker,swapForY,amountIn,s.amountOut,pools[s.poolId].activeBinId) (src/core/PoolManager.sol#247)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+INFO:Detectors:
+Detector: assembly
+BinBitmap._lsb(uint256) (src/core/BinBitmap.sol#223-260) uses assembly
+	- INLINE ASM (src/core/BinBitmap.sol#225-259)
+BinBitmap._msb(uint256) (src/core/BinBitmap.sol#265-301) uses assembly
+	- INLINE ASM (src/core/BinBitmap.sol#267-300)
+FlashAccounting.getCurrencyDelta(address) (src/core/FlashAccounting.sol#19-24) uses assembly
+	- INLINE ASM (src/core/FlashAccounting.sol#21-23)
+FlashAccounting.updateDelta(address,int256) (src/core/FlashAccounting.sol#29-36) uses assembly
+	- INLINE ASM (src/core/FlashAccounting.sol#31-35)
+FlashAccounting.setDelta(address,int256) (src/core/FlashAccounting.sol#41-46) uses assembly
+	- INLINE ASM (src/core/FlashAccounting.sol#43-45)
+BinMath.mulDiv(uint256,uint256,uint256) (src/libraries/BinMath.sol#161-206) uses assembly
+	- INLINE ASM (src/libraries/BinMath.sol#167-171)
+	- INLINE ASM (src/libraries/BinMath.sol#180-184)
+	- INLINE ASM (src/libraries/BinMath.sol#189-193)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#assembly-usage
+INFO:Detectors:
+Detector: low-level-calls
+Low level call in SafeERC20.safeTransfer(address,address,uint256) (src/libraries/SafeERC20.sol#7-15):
+	- (success,data) = token.call(abi.encodeWithSelector(0xa9059cbb,to,amount)) (src/libraries/SafeERC20.sol#8-10)
+Low level call in SafeERC20.safeTransferFrom(address,address,address,uint256) (src/libraries/SafeERC20.sol#17-25):
+	- (success,data) = token.call(abi.encodeWithSelector(0x23b872dd,from,to,amount)) (src/libraries/SafeERC20.sol#18-20)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+INFO:Detectors:
+Detector: naming-convention
+Parameter PoolManager.setHookRegistry(IHookRegistry)._registry (src/core/PoolManager.sol#406) is not in mixedCase
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#conformance-to-solidity-naming-conventions
+INFO:Detectors:
+Detector: too-many-digits
+BinBitmap._lsb(uint256) (src/core/BinBitmap.sol#223-260) uses literals with too many digits:
+	- ! isolated__lsb_asm_0 < 0x100000000000000000000000000000000 (src/core/BinBitmap.sol#228-231)
+BinBitmap._lsb(uint256) (src/core/BinBitmap.sol#223-260) uses literals with too many digits:
+	- ! isolated__lsb_asm_0 < 0x10000000000000000 (src/core/BinBitmap.sol#232-235)
+BinBitmap._lsb(uint256) (src/core/BinBitmap.sol#223-260) uses literals with too many digits:
+	- ! isolated__lsb_asm_0 < 0x100000000 (src/core/BinBitmap.sol#236-239)
+BinBitmap._msb(uint256) (src/core/BinBitmap.sol#265-301) uses literals with too many digits:
+	- ! x < 0x100000000000000000000000000000000 (src/core/BinBitmap.sol#269-272)
+BinBitmap._msb(uint256) (src/core/BinBitmap.sol#265-301) uses literals with too many digits:
+	- ! x < 0x10000000000000000 (src/core/BinBitmap.sol#273-276)
+BinBitmap._msb(uint256) (src/core/BinBitmap.sol#265-301) uses literals with too many digits:
+	- ! x < 0x100000000 (src/core/BinBitmap.sol#277-280)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#too-many-digits
+INFO:Detectors:
+Detector: cache-array-length
+Loop condition i < _touchedTokens.length (src/core/PoolManager.sol#624) should use cached array length instead of referencing `length` member of the storage array.
+ Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#cache-array-length
+INFO:Slither:src/core/PoolManager.sol analyzed (15 contracts with 101 detectors), 56 result(s) found

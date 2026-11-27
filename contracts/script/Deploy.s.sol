@@ -7,6 +7,8 @@ import {Router} from "../src/periphery/Router.sol";
 import {Quoter} from "../src/periphery/Quoter.sol";
 import {IPoolManager} from "../src/interfaces/IPoolManager.sol";
 import {MockERC20} from "../src/test/MockERC20.sol";
+import {BSHLPToken} from "../src/tokens/BSHLPToken.sol";
+import {IBSHLPToken} from "../src/interfaces/IBSHLPToken.sol";
 
 /// @title Deploy
 /// @notice Deploys BSH Protocol core contracts to Base Sepolia.
@@ -34,11 +36,19 @@ contract Deploy is Script {
         PoolManager poolManager = new PoolManager(deployer);
         console.log("PoolManager deployed at:", address(poolManager));
 
-        // 3. Deploy Router
-        Router router = new Router(IPoolManager(address(poolManager)));
+        // 3. Deploy BSHLPToken
+        BSHLPToken lpToken = new BSHLPToken(deployer);
+        console.log("BSHLPToken deployed at:", address(lpToken));
+
+        // 4. Deploy Router
+        Router router = new Router(IPoolManager(address(poolManager)), address(0), IBSHLPToken(address(lpToken)));
         console.log("Router deployed at:", address(router));
 
-        // 4. Deploy Quoter
+        // 4b. Set LP token on PoolManager
+        poolManager.setLPToken(IBSHLPToken(address(lpToken)));
+        lpToken.addMinter(address(poolManager));
+
+        // 5. Deploy Quoter
         Quoter quoter = new Quoter(IPoolManager(address(poolManager)));
         console.log("Quoter deployed at:", address(quoter));
 

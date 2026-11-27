@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {IHookRegistry} from "../interfaces/IHookRegistry.sol";
+
 /// @title HookRegistry
 /// @notice Registry for Tier 2-3 hooks that require governance approval.
 /// @dev Tier 0-1 hooks are permissionless and rely solely on address-based flags.
 ///      Tier 2-3 hooks must be registered here and approved by governance before
 ///      they can be used in pool creation. A timelock delay ensures community
 ///      review before activation.
-contract HookRegistry {
+contract HookRegistry is IHookRegistry {
     // ═══════════════════ DATA STRUCTURES ═══════════════════
 
     struct HookRegistration {

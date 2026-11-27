@@ -215,7 +215,8 @@ fn build_route(state: PathState, initial_amount: U256) -> Result<Route> {
         current_token = token_out;
     }
 
-    let price_impact = calculate_price_impact(initial_amount, state.amount_out);
+    let spot_price = state.path.first().map(|p| p.spot_price()).unwrap_or(0.0);
+    let price_impact = calculate_price_impact(initial_amount, state.amount_out, spot_price);
 
     Ok(Route::new(
         hops,
@@ -226,19 +227,21 @@ fn build_route(state: PathState, initial_amount: U256) -> Result<Route> {
     ))
 }
 
-/// Calculate price impact.
-fn calculate_price_impact(amount_in: U256, amount_out: U256) -> f64 {
+/// Calculate price impact as a percentage.
+/// Correct formula: (1 - execution_price / spot_price) * 100
+fn calculate_price_impact(amount_in: U256, amount_out: U256, spot_price: f64) -> f64 {
     if amount_in.is_zero() || amount_out.is_zero() {
         return 0.0;
     }
 
-    let in_f64 = amount_in.as_u128() as f64;
-    let out_f64 = amount_out.as_u128() as f64;
+    let execution_price = amount_out.as_u128() as f64 / amount_in.as_u128() as f64;
 
-    let actual_rate = in_f64 / out_f64;
-    let impact = (actual_rate - 1.0).abs() * 100.0;
+    if spot_price <= 0.0 || execution_price <= 0.0 {
+        return 0.0;
+    }
 
-    impact.min(100.0)
+    let impact = (1.0 - execution_price / spot_price) * 100.0;
+    impact.max(0.0)
 }
 
 #[cfg(test)]

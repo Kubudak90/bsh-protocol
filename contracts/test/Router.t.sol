@@ -11,6 +11,7 @@ import "../src/interfaces/ILockCallback.sol";
 import "../src/interfaces/Types.sol";
 import "../src/libraries/PoolKeyLib.sol";
 import "../src/libraries/BinMath.sol";
+import {IBSHLPToken} from "../src/interfaces/IBSHLPToken.sol";
 
 // ═══════════════════ MOCK ERC20 (same as PoolManager test) ═══════════════════
 
@@ -116,7 +117,7 @@ contract RouterTest is Test {
     function setUp() public {
         // Deploy
         pm = new PoolManager(governance);
-        router = new Router(IPoolManager(address(pm)));
+        router = new Router(IPoolManager(address(pm)), address(0), IBSHLPToken(address(0)));
         quoter = new Quoter(IPoolManager(address(pm)));
 
         // Tokens

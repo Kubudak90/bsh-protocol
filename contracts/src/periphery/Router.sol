@@ -16,8 +16,12 @@ import {
     InsufficientX,
     InsufficientY,
     InvalidOp,
-    TransferFromFailed
+    TransferFromFailed,
+    TransferFailed
 } from "../interfaces/Errors.sol";
+import {IWETH} from "../interfaces/IWETH.sol";
+import {IBSHLPToken} from "../interfaces/IBSHLPToken.sol";
+import {SafeERC20} from "../libraries/SafeERC20.sol";
 
 /// @title Router
 /// @notice User-facing periphery contract that abstracts the PoolManager lock mechanism.
@@ -29,6 +33,12 @@ contract Router is ILockCallback {
 
     /// @notice The PoolManager singleton.
     IPoolManager public immutable poolManager;
+
+    /// @notice The WETH contract for ETH wrapping/unwrapping.
+    IWETH public immutable weth;
+
+    /// @notice The ERC-1155 LP token contract.
+    IBSHLPToken public immutable lpToken;
 
     // ═══════════════════ OPERATION TYPES ═══════════════════
 
@@ -101,8 +111,10 @@ contract Router is ILockCallback {
 
     // ═══════════════════ CONSTRUCTOR ═══════════════════
 
-    constructor(IPoolManager _poolManager) {
+    constructor(IPoolManager _poolManager, address _weth, IBSHLPToken _lpToken) {
         poolManager = _poolManager;
+        weth = IWETH(_weth);
+        lpToken = _lpToken;
     }
 
     // ═══════════════════ EXTERNAL ENTRY POINTS ═══════════════════
@@ -241,7 +253,16 @@ contract Router is ILockCallback {
         } else {
             lastTokenOut = params.path[params.path.length - 1].tokenX;
         }
-        poolManager.take(lastTokenOut, sender, finalAmountOut);
+
+        // If output is WETH, unwrap to ETH and send native ETH to sender
+        if (lastTokenOut == address(weth)) {
+            poolManager.take(lastTokenOut, address(this), finalAmountOut);
+            weth.withdraw(finalAmountOut);
+            (bool success, ) = sender.call{value: finalAmountOut}("");
+            if (!success) revert TransferFailed();
+        } else {
+            poolManager.take(lastTokenOut, sender, finalAmountOut);
+        }
 
         return abi.encode(finalAmountOut);
     }
@@ -258,6 +279,16 @@ contract Router is ILockCallback {
             params.amounts,
             params.hookData
         );
+
+        // Transfer LP tokens from Router to user
+        bytes32 poolId = _poolId(params.key);
+        for (uint256 i = 0; i < params.binIds.length; i++) {
+            uint256 tokenId = lpToken.getTokenId(poolId, params.binIds[i]);
+            uint256 balance = lpToken.balanceOf(address(this), tokenId);
+            if (balance > 0) {
+                lpToken.safeTransferFrom(address(this), sender, tokenId, balance, "");
+            }
+        }
 
         // Settle: transfer tokens from user to pool manager
         uint128 amountX = deltaX > 0 ? uint128(deltaX) : 0;
@@ -278,6 +309,13 @@ contract Router is ILockCallback {
     /// @dev Execute a burn inside the lock callback.
     function _executeBurn(address sender, bytes memory data) internal returns (bytes memory) {
         BurnParams memory params = abi.decode(data, (BurnParams));
+
+        // Pull LP tokens from user to Router before burning
+        bytes32 poolId = _poolId(params.key);
+        for (uint256 i = 0; i < params.binIds.length; i++) {
+            uint256 tokenId = lpToken.getTokenId(poolId, params.binIds[i]);
+            lpToken.safeTransferFrom(sender, address(this), tokenId, params.amounts[i], "");
+        }
 
         (int128 deltaX, int128 deltaY) = poolManager.burn(
             params.key,
@@ -304,14 +342,15 @@ contract Router is ILockCallback {
 
     /// @dev Transfer tokens from sender to PoolManager, then call settle.
     function _settleWithTransferFrom(address sender, address token) internal {
-        // Check the current positive delta for this token
-        // We need to read it from FlashAccounting, but we can only call settle()
-        // which returns the amount. So we transfer first, then settle.
-        // However, since the PoolManager's settle() just clears the delta,
-        // we need to know the amount first. We call settle() which gives us the amount.
         uint256 amount = poolManager.settle(token);
         if (amount > 0) {
-            _transferFrom(sender, address(poolManager), token, amount);
+            // If token is WETH and Router holds ETH, wrap it before transferring
+            if (token == address(weth) && address(this).balance >= amount) {
+                weth.deposit{value: amount}();
+                SafeERC20.safeTransfer(token, address(poolManager), amount);
+            } else {
+                _transferFrom(sender, address(poolManager), token, amount);
+            }
         }
     }
 
@@ -327,17 +366,17 @@ contract Router is ILockCallback {
 
     /// @dev Transfer ERC-20 tokens from one address to another.
     function _transferFrom(address from, address to, address token, uint256 amount) internal {
-        (bool success, bytes memory returnData) = token.call(
-            abi.encodeWithSelector(0x23b872dd, from, to, amount)
-        );
-        if (!success || !(returnData.length == 0 || abi.decode(returnData, (bool)))) {
-            revert TransferFromFailed();
-        }
+        SafeERC20.safeTransferFrom(token, from, to, amount);
     }
 
     // ═══════════════════ INTERNAL: Helpers ═══════════════════
 
     function _poolId(PoolKey memory key) internal pure returns (bytes32) {
         return keccak256(abi.encode(key));
+    }
+
+    /// @notice Accept ETH from WETH contract only.
+    receive() external payable {
+        if (msg.sender != address(weth)) revert TransferFailed();
     }
 }

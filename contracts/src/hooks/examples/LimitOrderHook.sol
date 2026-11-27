@@ -48,6 +48,9 @@ contract LimitOrderHook is BaseHook {
     /// @notice Next order ID counter.
     uint256 public nextOrderId;
 
+    /// @notice Maximum orders to fill per bin cross to prevent gas exhaustion.
+    uint256 constant MAX_ORDERS_PER_CROSS = 50;
+
     /// @notice All orders indexed by their ID.
     mapping(uint256 orderId => LimitOrder) public orders;
 
@@ -78,6 +81,9 @@ contract LimitOrderHook is BaseHook {
 
     /// @notice Emitted when a user cancels an unfilled order and receives a refund.
     event OrderCancelled(uint256 indexed orderId, address owner, uint128 refund);
+
+    /// @notice Emitted when some orders at a bin could not be filled due to gas limit.
+    event OrdersSkipped(bytes32 indexed poolId, uint24 indexed binId, uint256 skippedCount);
 
     // ═══════════════════ CONSTRUCTOR ═══════════════════
 
@@ -218,8 +224,10 @@ contract LimitOrderHook is BaseHook {
         bool priceMovingUp
     ) internal {
         uint256[] storage orderIds = binOrders[poolId][binId];
+        uint256 orderCount = orderIds.length;
+        uint256 limit = orderCount > MAX_ORDERS_PER_CROSS ? MAX_ORDERS_PER_CROSS : orderCount;
 
-        for (uint256 i = 0; i < orderIds.length; i++) {
+        for (uint256 i = 0; i < limit; i++) {
             LimitOrder storage order = orders[orderIds[i]];
 
             // Skip already-filled or cancelled orders
@@ -248,6 +256,10 @@ contract LimitOrderHook is BaseHook {
 
                 emit OrderFilled(orderIds[i], order.amountFilled);
             }
+        }
+
+        if (orderCount > MAX_ORDERS_PER_CROSS) {
+            emit OrdersSkipped(poolId, binId, orderCount - MAX_ORDERS_PER_CROSS);
         }
     }
 

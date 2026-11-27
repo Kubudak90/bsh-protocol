@@ -159,7 +159,8 @@ fn build_route(state: PathState, initial_amount: U256) -> Result<Route> {
         current_token = token_out;
     }
 
-    let price_impact = calculate_price_impact(initial_amount, state.amount_out);
+    let spot_price = state.path.first().map(|p| p.spot_price()).unwrap_or(0.0);
+    let price_impact = calculate_price_impact(initial_amount, state.amount_out, spot_price);
 
     Ok(Route::new(
         hops,
@@ -170,14 +171,24 @@ fn build_route(state: PathState, initial_amount: U256) -> Result<Route> {
     ))
 }
 
-/// Calculate price impact.
-fn calculate_price_impact(amount_in: U256, amount_out: U256) -> f64 {
+/// Calculate price impact as a percentage.
+/// Correct formula: (1 - execution_price / spot_price) * 100
+/// Where:
+///   spot_price = reserve_out / reserve_in (for the route)
+///   execution_price = amount_out / amount_in
+fn calculate_price_impact(amount_in: U256, amount_out: U256, spot_price: f64) -> f64 {
     if amount_in.is_zero() || amount_out.is_zero() {
         return 0.0;
     }
 
-    let impact = (amount_in.as_u128() as f64 / amount_out.as_u128() as f64 - 1.0) * 100.0;
-    impact.abs()
+    let execution_price = amount_out.as_u128() as f64 / amount_in.as_u128() as f64;
+
+    if spot_price <= 0.0 || execution_price <= 0.0 {
+        return 0.0;
+    }
+
+    let impact = (1.0 - execution_price / spot_price) * 100.0;
+    impact.max(0.0)
 }
 
 #[cfg(test)]
@@ -203,5 +214,41 @@ mod tests {
         // Should have fee deducted
         assert!(amount_out < amount_in);
         assert!(amount_out > U256::zero());
+    }
+
+    #[test]
+    fn test_price_impact_exact_match() {
+        // amount_in = 1000 USDC, amount_out = 0.5 ETH
+        // spot_price = 0.0005 ETH/USDC (1 ETH = 2000 USDC)
+        // execution_price = 0.5 / 1000 = 0.0005
+        // impact = (1 - 0.0005/0.0005) * 100 = 0%
+        let amount_in = U256::from(1_000u64);
+        let amount_out = U256::from(500_000u64); // scaled
+        let spot_price = 500.0; // scaled to match
+        let impact = calculate_price_impact(amount_in, amount_out, spot_price);
+        assert!((impact - 0.0).abs() < 0.1, "Expected ~0% impact, got {}%", impact);
+    }
+
+    #[test]
+    fn test_price_impact_with_slippage() {
+        // amount_in = 10000, amount_out = ~4.95 (0.1% slippage)
+        let amount_in = U256::from(10_000u64);
+        let amount_out = U256::from(4_950u64);
+        let spot_price = 0.5; // theoretical price
+        let impact = calculate_price_impact(amount_in, amount_out, spot_price);
+        // Should be positive
+        assert!(impact > 0.0 && impact < 5.0, "Expected small positive impact, got {}%", impact);
+    }
+
+    #[test]
+    fn test_price_impact_zero_input() {
+        let impact = calculate_price_impact(U256::zero(), U256::from(100u64), 1.0);
+        assert_eq!(impact, 0.0);
+    }
+
+    #[test]
+    fn test_price_impact_zero_spot_price() {
+        let impact = calculate_price_impact(U256::from(100u64), U256::from(50u64), 0.0);
+        assert_eq!(impact, 0.0);
     }
 }

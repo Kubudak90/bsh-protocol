@@ -185,7 +185,7 @@ impl BinSwapSimulator {
         let mut bins_crossed: u32 = 0;
 
         // Maximum bins to traverse (safety limit)
-        let max_bins = 100u32;
+        let max_bins = 50u32;
 
         while !remaining.is_zero() && bins_crossed < max_bins {
             let price = bin_math::get_price_from_id(current_bin_id, pool.bin_step);
@@ -212,8 +212,20 @@ impl BinSwapSimulator {
                 remaining = result.amount_remaining;
                 bins_crossed += 1;
 
-                // Move to next bin
-                match bin_math::next_bin_id(current_bin_id, swap_for_y) {
+                // Move to next bin using bitmap if available, otherwise linear scan
+                let next_bin = if let Some(ref bitmap) = pool.bitmap {
+                    if swap_for_y {
+                        // X -> Y: price decreases, search downward
+                        bitmap.find_prev_set(current_bin_id.saturating_sub(1))
+                    } else {
+                        // Y -> X: price increases, search upward
+                        bitmap.find_next_set(current_bin_id + 1)
+                    }
+                } else {
+                    bin_math::next_bin_id(current_bin_id, swap_for_y)
+                };
+
+                match next_bin {
                     Some(next_id) => current_bin_id = next_id,
                     None => break, // Hit boundary
                 }

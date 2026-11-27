@@ -14,6 +14,8 @@ import {FeeCalculator} from "./FeeCalculator.sol";
 import {FlashAccounting} from "./FlashAccounting.sol";
 import {HookFlags} from "../hooks/HookFlags.sol";
 import {IHookRegistry} from "../interfaces/IHookRegistry.sol";
+import {IBSHLPToken} from "../interfaces/IBSHLPToken.sol";
+import {SafeERC20} from "../libraries/SafeERC20.sol";
 import {
     NotLocked,
     AlreadyLocked,
@@ -71,6 +73,9 @@ contract PoolManager is IPoolManager {
     /// @notice Tracks which pools exist.
     mapping(bytes32 poolId => bool) internal poolExists;
 
+    /// @notice List of all initialized pool IDs for enumeration.
+    bytes32[] public allPoolIds;
+
     /// @notice Current locker address. Zero means no lock is active.
     address public currentLocker;
 
@@ -88,6 +93,9 @@ contract PoolManager is IPoolManager {
 
     /// @notice The HookRegistry contract for Tier 2-3 hook governance.
     IHookRegistry public hookRegistry;
+
+    /// @notice The ERC-1155 LP token contract for per-bin positions.
+    IBSHLPToken public lpToken;
 
     /// @notice Emergency pause flag.
     bool public paused;
@@ -180,6 +188,7 @@ contract PoolManager is IPoolManager {
         // 6. Store pool key
         poolKeys[poolId] = key;
         poolExists[poolId] = true;
+        allPoolIds.push(poolId);
 
         // 7. Call hook.afterInitialize if enabled
         if (key.hook != address(0) && HookFlags.hasAfterInitialize(key.hook)) {
@@ -267,6 +276,13 @@ contract PoolManager is IPoolManager {
         // Execute mint
         (uint128 amountX, uint128 amountY) = pool.mint(key.binStep, binIds, amounts);
 
+        // Mint LP tokens to the current locker (Router/PositionManager)
+        if (address(lpToken) != address(0)) {
+            for (uint256 i = 0; i < binIds.length; i++) {
+                lpToken.mint(currentLocker, poolId, binIds[i], amounts[i]);
+            }
+        }
+
         // Flash accounting: user owes tokens to pool (positive)
         deltaX = SafeCast.toInt128(amountX);
         deltaY = SafeCast.toInt128(amountY);
@@ -295,6 +311,13 @@ contract PoolManager is IPoolManager {
 
         // Hook: beforeBurn
         _beforeBurnHook(key, binIds, amounts, hookData);
+
+        // Burn LP tokens from the current locker (Router/PositionManager)
+        if (address(lpToken) != address(0)) {
+            for (uint256 i = 0; i < binIds.length; i++) {
+                lpToken.burn(currentLocker, poolId, binIds[i], amounts[i]);
+            }
+        }
 
         // Execute burn
         (uint128 amountX, uint128 amountY) = pool.burn(binIds, amounts);
@@ -355,10 +378,15 @@ contract PoolManager is IPoolManager {
         return (bin.reserveX, bin.reserveY, bin.totalSupply);
     }
 
-    /// @notice Get the PoolKey for a given pool ID.
+    /// @inheritdoc IPoolManager
     function getPoolKey(bytes32 poolId) external view returns (PoolKey memory) {
         if (!poolExists[poolId]) revert PoolNotFound();
         return poolKeys[poolId];
+    }
+
+    /// @inheritdoc IPoolManager
+    function getAllPools() external view returns (bytes32[] memory) {
+        return allPoolIds;
     }
 
     // ═══════════════════ GOVERNANCE ═══════════════════
@@ -405,6 +433,12 @@ contract PoolManager is IPoolManager {
     function setHookRegistry(IHookRegistry _registry) external onlyGovernance {
         if (address(_registry) == address(0)) revert ZeroAddress();
         hookRegistry = _registry;
+    }
+
+    /// @notice Set the LP token contract address. Only callable by governance.
+    function setLPToken(IBSHLPToken _lpToken) external onlyGovernance {
+        if (address(_lpToken) == address(0)) revert ZeroAddress();
+        lpToken = _lpToken;
     }
 
     // ═══════════════════ INTERNAL: Swap Helpers ═══════════════════
@@ -627,9 +661,6 @@ contract PoolManager is IPoolManager {
     }
 
     function _transferOut(address token, address to, uint256 amount) internal {
-        (bool success, bytes memory data) = token.call(
-            abi.encodeWithSelector(0xa9059cbb, to, amount)
-        );
-        if (!success || !(data.length == 0 || abi.decode(data, (bool)))) revert TransferFailed();
+        SafeERC20.safeTransfer(token, to, amount);
     }
 }
